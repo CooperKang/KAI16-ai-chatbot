@@ -1,0 +1,13 @@
+.env
+.env.*
+.claude/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+.vercel/
+!.env.example
+.vercel
+.env*
+.DS_Store
+.pytest_cache/

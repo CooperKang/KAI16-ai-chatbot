@@ -1,0 +1,10 @@
+수요일 실습 · 다중 LLM 챗봇
+
+1. Claude Console(platform.claude.com)에서 실습 전용 워크스페이스를 만들고, Scope를 그 워크스페이스로 지정해 Claude API 키를 발급하세요. Spend limits의 Workspace limits에서 그 워크스페이스의 Monthly spend limit을 $1로 설정합니다. 총 한도가 아니라 매월 $1 한도입니다.
+2. VS Code로 이 폴더를 열고 .env의 ANTHROPIC_API_KEY= 뒤에 키를 넣어 저장합니다. API 키는 Claude Code나 Slack에 입력하지 않습니다.
+3. Claude Desktop의 Code에서 이 폴더를 열고 Python FastAPI 백엔드를 요청합니다. 프론트엔드 선택은 자유입니다.
+4. Vercel의 Production 환경변수에 ANTHROPIC_API_KEY를 직접 등록합니다. .env는 올리지 마세요.
+5. Production 도메인으로 로그인 없이 열리는지 시크릿 창에서 확인합니다. 공개 URL의 모든 이용자가 이 워크스페이스의 남은 월 한도를 쓸 수 있고 한도를 모두 쓰면 한도가 초기화되거나 한도를 올릴 때까지 이 키로 API 호출이 제한됩니다.
+6. 챗봇 캡처 한 장과 Production URL을 Slack 스레드에 제출하세요.
+
+https://app.notion.com/p/446028e8427a81959ecbdaf88ffccda9?pvs=204
