@@ -19,7 +19,8 @@ load_dotenv()
 # 공개 URL이라 누구나 호출할 수 있으므로 요청 한 번의 크기를 제한한다.
 MIN_OUTPUT_TOKENS = 256
 MAX_OUTPUT_TOKENS = 8192
-DEFAULT_OUTPUT_TOKENS = 4096
+# 보이지 않는 추론도 이 한도를 쓴다. 실제로 쓴 만큼만 요금이 나오므로 넉넉히 둔다.
+DEFAULT_OUTPUT_TOKENS = 8192
 MAX_MESSAGES = 60
 MAX_TOTAL_CHARS = 40_000
 

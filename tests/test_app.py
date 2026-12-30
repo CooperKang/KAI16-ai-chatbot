@@ -181,3 +181,9 @@ def test_disabled_web_search_says_where_to_turn_it_on(client):
     response = ask(client, "검색 꺼짐")
     assert response.status_code == 503
     assert "Capabilities" in response.json()["detail"]
+
+
+def test_default_leaves_room_for_thinking(client):
+    response = client.post("/api/chat", json={"model": "claude-haiku-5-5", "messages": [{"role": "user", "content": "청년"}]})
+    assert response.status_code == 200
+    assert mock_claude.requests[-1]["body"]["max_tokens"] == 8192

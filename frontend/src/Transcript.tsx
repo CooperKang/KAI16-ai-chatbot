@@ -15,7 +15,9 @@ function noticeFor(turn: Turn): string | null {
   if (turn.status === 'error') return turn.error ?? null;
   if (turn.status === 'stopped') return '답변을 멈췄습니다.';
   if (turn.result?.stop_reason === 'max_tokens')
-    return '최대 출력 토큰에 닿아 답변이 끊겼습니다. 이어서 써 달라고 보내 보세요.';
+    return turn.answer.trim()
+      ? '최대 출력 토큰에 닿아 답변이 끊겼습니다. 이어서 써 달라고 보내 보세요.'
+      : '답변을 쓰기 전에 최대 출력 토큰에 닿았습니다. 분야를 줄여 다시 물어보세요.';
   if (turn.result?.stop_reason === 'pause_turn')
     return '검색이 길어져 답변이 중간에 멈췄습니다. 다시 보내 보세요.';
   if (turn.result?.stop_reason === 'refusal')

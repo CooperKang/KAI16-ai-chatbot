@@ -6,7 +6,7 @@ const REQUESTS = 'switchboard.requests';
 
 export const DEFAULT_SETTINGS: Settings = {
   stream: true,
-  maxTokens: 4096,
+  maxTokens: 8192,
   temperature: null,
   topP: null,
   topK: null,
