@@ -1,4 +1,4 @@
-import type {Limits, Metrics, Model, Settings, Turn} from './types';
+import type {Limits, Metrics, Model, Reply, Settings, Turn} from './types';
 
 /** 실패한 요청도 서버가 잰 값을 함께 전한다. */
 export class ChatError extends Error {
@@ -12,18 +12,27 @@ interface ChatMessage {
   content: string;
 }
 
-export async function fetchModels(): Promise<{models: Model[]; limits: Limits}> {
+export interface Catalog {
+  models: Model[];
+  fields: string[];
+  limits: Limits;
+}
+
+export async function fetchModels(): Promise<Catalog> {
   const response = await fetch('/api/models');
   if (!response.ok) throw new Error('모델 목록을 불러오지 못했습니다.');
   return response.json();
 }
+
+/** 화면용 출처 번호는 모델에게 다시 보내지 않는다. */
+const withoutCitations = (text: string) => text.replace(/ \[\d+\]\(https?:[^)]*\)/g, '');
 
 function toMessages(history: Turn[], question: string): ChatMessage[] {
   const messages = history
     .filter(turn => turn.answer.trim())
     .flatMap<ChatMessage>(turn => [
       {role: 'user', content: turn.question},
-      {role: 'assistant', content: turn.answer},
+      {role: 'assistant', content: withoutCitations(turn.answer)},
     ]);
   return [...messages, {role: 'user', content: question}];
 }
@@ -63,7 +72,8 @@ export async function sendChat(
   settings: Settings,
   signal: AbortSignal,
   onText: (text: string) => void,
-): Promise<Metrics> {
+  onSearch: (query: string) => void,
+): Promise<Reply> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -73,9 +83,9 @@ export async function sendChat(
   if (!response.ok) throw await readError(response);
 
   if (!settings.stream) {
-    const {text, metrics} = await response.json();
+    const {text, ...reply} = await response.json();
     onText(text);
-    return metrics;
+    return reply;
   }
 
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -89,8 +99,9 @@ export async function sendChat(
     for (const line of lines) {
       const event = JSON.parse(line);
       if (event.type === 'text') onText(event.text);
+      else if (event.type === 'search') onSearch(event.query);
       else if (event.type === 'error') throw new ChatError(event.message, event.metrics);
-      else if (event.type === 'done') return event.metrics;
+      else if (event.type === 'done') return event;
     }
   }
   throw new Error('답변이 끝나기 전에 연결이 끊겼습니다. 다시 보내 주세요.');

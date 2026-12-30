@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as backend
+import policy
 from tests import mock_claude
 
 
@@ -40,17 +41,26 @@ def test_every_model_answers(client, model, stream):
     if stream:
         got = events(response)
         assert sum(e["type"] == "text" for e in got) > 10
+        assert got[0] == {"type": "search", "query": "청년 정책 2026"}
+        text = "".join(e["text"] for e in got if e["type"] == "text")
+        result = got[-1]
         assert got[-1]["type"] == "done"
         metrics = got[-1]["metrics"]
         assert 0 < metrics["first_text_ms"] < metrics["total_ms"]
     else:
-        assert "야근 404 라면" in response.json()["text"]
-        metrics = response.json()["metrics"]
+        result = response.json()
+        text, metrics = result["text"], result["metrics"]
         assert metrics["first_text_ms"] is None
+    # 그래프 데이터는 글에 보이지 않고, 인용한 곳에는 번호가 붙는다.
+    assert "graph" not in text and "policies" not in text and text.endswith("되나요?\n\n")
+    assert "가짜 정책입니다. [1](https://www.example.go.kr/" in text
+    assert len(result["sources"]) == 4
+    assert len(result["graph"]["policies"]) == 3
     price = backend.MODELS_BY_ID[model]
-    assert metrics["estimated_cost"] == pytest.approx((42 * price["input_price"] + 180 * price["output_price"]) / 1e6)
+    assert metrics["estimated_cost"] == pytest.approx((9000 * price["input_price"] + 800 * price["output_price"]) / 1e6 + 0.01)
+    assert metrics["searches"] == 1
     assert metrics["request_id"] == "req_mock_0001"
-    assert (metrics["input_tokens"], metrics["output_tokens"], metrics["stop_reason"]) == (42, 180, "end_turn")
+    assert (metrics["input_tokens"], metrics["output_tokens"], metrics["stop_reason"]) == (9000, 800, "end_turn")
     assert metrics["thinking_tokens"] == (None if model == "claude-haiku-4-5" else 60)
 
 
@@ -64,8 +74,8 @@ def test_cost_is_unknown_when_another_model_answered(client):
 def test_log_has_metrics_but_no_conversation(client, capsys, stream):
     ask(client, "비밀 질문", stream=stream)
     out = capsys.readouterr().out
-    assert json.loads(out)["output_tokens"] == 180
-    assert "비밀" not in out and "라면" not in out
+    assert json.loads(out)["output_tokens"] == 800
+    assert "비밀" not in out and "가짜" not in out
 
 
 def test_multi_turn_history_is_sent(client):
@@ -117,3 +127,57 @@ def test_errors_are_readable_and_hide_details(client):
 def test_missing_key(client, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     assert ask(client).status_code == 503
+
+
+def test_graph_keeps_only_urls_from_the_search(client):
+    graph = ask(client, "청년").json()["graph"]
+    assert [n["title"] for n in graph["news"]] == ["청년 정책 내년부터 달라진다"]
+    assert graph["links"] == [{"from": "예시 청년 월세 지원", "to": "예시 국민취업 지원", "why": "함께 신청 가능"}]
+
+
+def test_parentheses_in_source_urls_do_not_break_links(client):
+    assert "%281%29)" in ask(client, "청년").json()["text"]
+
+
+@pytest.mark.parametrize("stream", [True, False])
+def test_broken_graph_keeps_the_answer(client, stream):
+    response = ask(client, "깨진 그래프", stream=stream)
+    got = events(response)[-1] if stream else response.json()
+    assert got["graph"] is None
+    assert "<graph" not in response.text
+
+
+@pytest.mark.parametrize(
+    "data",
+    [[], {}, {"policies": "x"}, {"policies": [{"name": 1, "field": "청년"}]}, {"policies": [{"name": "가", "field": "외교"}]}],
+)
+def test_odd_graph_data_is_dropped(data):
+    assert policy.clean_graph(data, {}) is None
+
+
+def test_odd_graph_values_are_dropped():
+    data = {
+        "policies": [{"name": "가", "field": "청년", "url": "javascript:alert(1)"}],
+        "news": [{"title": "나", "url": {}, "about": [{}]}],
+        "links": [{"from": "가", "to": {}}, {"from": "가", "to": "없음"}],
+    }
+    graph = policy.clean_graph(data, {"javascript:alert(1)": "x"})
+    assert graph == {"policies": [{"name": "가", "field": "청년", "summary": "", "url": None}], "news": [], "links": []}
+
+
+def test_text_that_only_looks_like_the_marker_is_shown():
+    answer = policy.Answer()
+    assert answer.add_text("소득 <gr") + answer.add_text("eat>") + answer.add_text(" 끝 <") + answer.finish() == "소득 <great> 끝 <"
+
+
+def test_every_request_can_search_with_a_limit(client):
+    ask(client)
+    body = mock_claude.requests[0]["body"]
+    assert body["tools"][0]["max_uses"] == policy.MAX_SEARCHES
+    assert "년" in body["system"] and "{" + "today" not in body["system"]
+
+
+def test_disabled_web_search_says_where_to_turn_it_on(client):
+    response = ask(client, "검색 꺼짐")
+    assert response.status_code == 503
+    assert "Capabilities" in response.json()["detail"]

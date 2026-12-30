@@ -1,12 +1,12 @@
 import type {RequestRecord, Session, Settings} from './types';
 
 const SESSIONS = 'switchboard.sessions';
-const SETTINGS = 'switchboard.settings';
+const SETTINGS = 'policy.settings';
 const REQUESTS = 'switchboard.requests';
 
 export const DEFAULT_SETTINGS: Settings = {
   stream: true,
-  maxTokens: 2048,
+  maxTokens: 4096,
   temperature: null,
   topP: null,
   topK: null,

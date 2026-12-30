@@ -1,9 +1,9 @@
 import {defineTheme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral';
 
-/** Astryx 부품에 교환대의 색, 글꼴, 각진 모서리를 입힌다. 값은 tokens.css에 있다. */
-export const switchboardTheme = defineTheme({
-  name: 'switchboard',
+/** Astryx 부품에 이 서비스의 색, 글꼴, 각진 모서리를 입힌다. 값은 tokens.css에 있다. */
+export const policyTheme = defineTheme({
+  name: 'policy',
   extends: neutralTheme,
   tokens: {
     '--color-accent': 'var(--ink)',
@@ -11,7 +11,7 @@ export const switchboardTheme = defineTheme({
     '--color-text-primary': 'var(--ink)',
     '--color-text-secondary': 'var(--ink-muted)',
     '--color-text-disabled': 'var(--ink-off)',
-    '--color-text-accent': 'var(--line-blue)',
+    '--color-text-accent': 'var(--news)',
     '--color-icon-primary': 'var(--ink)',
     '--color-icon-secondary': 'var(--ink-muted)',
     '--color-background-body': 'var(--panel)',

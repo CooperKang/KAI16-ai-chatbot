@@ -25,6 +25,7 @@ export function useRequests() {
         input_tokens: null,
         output_tokens: null,
         thinking_tokens: null,
+        searches: null,
         stop_reason: null,
         estimated_cost: null,
         error: null,

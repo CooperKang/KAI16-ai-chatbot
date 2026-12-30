@@ -5,13 +5,13 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 
 import {App} from './App';
-import {switchboardTheme} from './theme';
+import {policyTheme} from './theme';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <InternationalizationProvider locale="ko-KR" messages={{'ko-KR': koKR}}>
-      <Theme theme={switchboardTheme} mode="light">
+      <Theme theme={policyTheme} mode="light">
         <App />
       </Theme>
     </InternationalizationProvider>

@@ -15,7 +15,9 @@ function noticeFor(turn: Turn): string | null {
   if (turn.status === 'error') return turn.error ?? null;
   if (turn.status === 'stopped') return '답변을 멈췄습니다.';
   if (turn.result?.stop_reason === 'max_tokens')
-    return '최대 출력 토큰에 닿아 답변이 끊겼습니다. 옵션에서 상한을 올리고 다시 보내 보세요.';
+    return '최대 출력 토큰에 닿아 답변이 끊겼습니다. 이어서 써 달라고 보내 보세요.';
+  if (turn.result?.stop_reason === 'pause_turn')
+    return '검색이 길어져 답변이 중간에 멈췄습니다. 다시 보내 보세요.';
   if (turn.result?.stop_reason === 'refusal')
     return '모델이 이 요청에는 답하지 않았습니다. 질문을 바꿔 보세요.';
   return null;
@@ -55,7 +57,7 @@ export function Transcript({turns, models, onRetry}: Props) {
           const notice = noticeFor(turn);
           const answeredBy = nameOf(turn.result?.model ?? turn.model);
           return (
-            <article key={turn.id} className="turn" data-line={turn.model}>
+            <article key={turn.id} className="turn">
               <ChatMessage sender="user">
                 <ChatMessageBubble>
                   <p className="question">{turn.question}</p>
@@ -64,18 +66,34 @@ export function Transcript({turns, models, onRetry}: Props) {
               <div className="answer">
                 <p className="answer-by">{answeredBy}</p>
                 {turn.answer && (
-                  <Markdown headingLevelStart={3} isStreaming={turn.status === 'running'}>
+                  <Markdown headingLevelStart={1} isStreaming={turn.status === 'running'}>
                     {turn.answer}
                   </Markdown>
                 )}
                 {turn.status === 'running' && !turn.answer && (
-                  <p className="waiting">연결 중</p>
+                  <p className="waiting">{turn.searching ? `“${turn.searching}” 검색 중` : '연결 중'}</p>
                 )}
                 {notice && (
                   <div className="notice" data-error={turn.status === 'error'}>
                     <p>{notice}</p>
                     {turn === last && <Button label="다시 보내기" size="sm" onClick={onRetry} />}
                   </div>
+                )}
+                {!!turn.sources?.length && (
+                  <section className="sources" aria-label="출처">
+                    <h3>출처</h3>
+                    <ol>
+                      {turn.sources.map(source => (
+                        <li key={source.url}>
+                          <a href={source.url} target="_blank" rel="noreferrer">
+                            {source.title}
+                          </a>{' '}
+                          <span>{new URL(source.url).hostname}</span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p>AI가 검색해 정리한 내용입니다. 신청 전에 공식 누리집에서 조건을 확인하세요.</p>
+                  </section>
                 )}
                 {turn.result?.input_tokens != null && turn.result.output_tokens != null && (
                   <p className="usage">

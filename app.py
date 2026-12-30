@@ -1,4 +1,4 @@
-"""교환대: 여러 Claude 모델을 바꿔 가며 쓰는 챗봇의 FastAPI 백엔드."""
+"""정부 정책 뽀개기: 정책을 검색해 답하고 지식 그래프로 잇는 챗봇의 FastAPI 백엔드."""
 
 import json
 import os
@@ -12,16 +12,14 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
-load_dotenv()
+from policy import FIELDS, SEARCH_PRICE, SEARCH_TOOL, Answer, system_prompt
 
-SYSTEM_PROMPT = (
-    "당신은 친절하고 정확한 대화 상대입니다. 사용자가 쓰는 언어로 답하세요. "
-    "먼저 핵심을 답하고, 필요한 만큼만 설명하세요. 모르는 것은 모른다고 말하세요."
-)
+load_dotenv()
 
 # 공개 URL이라 누구나 호출할 수 있으므로 요청 한 번의 크기를 제한한다.
 MIN_OUTPUT_TOKENS = 256
 MAX_OUTPUT_TOKENS = 8192
+DEFAULT_OUTPUT_TOKENS = 4096
 MAX_MESSAGES = 60
 MAX_TOTAL_CHARS = 40_000
 
@@ -62,7 +60,7 @@ MODELS: list[dict[str, Any]] = [
     {
         "id": "claude-haiku-4-5",
         "name": "Haiku 4.5",
-        "summary": "샘플링 조절 가능",
+        "summary": "옵션 설정 가능",
         "input_price": 1.00,
         "output_price": 5.00,
         "sampling": True,
@@ -82,7 +80,7 @@ class ChatRequest(BaseModel):
     model: str
     messages: Annotated[list[Message], Field(min_length=1, max_length=MAX_MESSAGES)]
     stream: bool = True
-    max_tokens: Annotated[int, Field(ge=MIN_OUTPUT_TOKENS, le=MAX_OUTPUT_TOKENS)] = 2048
+    max_tokens: Annotated[int, Field(ge=MIN_OUTPUT_TOKENS, le=MAX_OUTPUT_TOKENS)] = DEFAULT_OUTPUT_TOKENS
     temperature: Annotated[float, Field(ge=0, le=1)] | None = None
     top_p: Annotated[float, Field(gt=0, le=1)] | None = None
     top_k: Annotated[int, Field(ge=1, le=500)] | None = None
@@ -106,11 +104,12 @@ def build_params(req: ChatRequest) -> dict[str, Any]:
     params: dict[str, Any] = {
         "model": req.model,
         "max_tokens": req.max_tokens,
-        "system": SYSTEM_PROMPT,
+        "system": system_prompt(),
+        "tools": [SEARCH_TOOL],
         "messages": [m.model_dump() for m in req.messages],
     }
     if model["effort"]:
-        # 생각 토큰도 max_tokens와 요금에 포함되므로 일상 대화에는 낮게 둔다.
+        # 생각 토큰도 max_tokens와 요금에 포함되므로 검색한 내용을 정리하는 데는 낮게 둔다.
         params["output_config"] = {"effort": "low"}
     if model["fallback"]:
         params["betas"] = ["server-side-fallback-2026-07-01"]
@@ -152,6 +151,8 @@ def describe_error(error: anthropic.APIError) -> tuple[int, str]:
         return 502, "선택한 모델을 찾을 수 없습니다. 다른 모델을 골라 주세요."
     if isinstance(error, anthropic.RateLimitError):
         return 429, "요청이 몰려 있습니다. 잠시 뒤 다시 보내 주세요."
+    if isinstance(error, anthropic.BadRequestError) and "web search" in str(error).lower():
+        return 503, "웹 검색이 꺼져 있습니다. Claude Console의 Capabilities 설정에서 켜 주세요."
     if isinstance(error, anthropic.BadRequestError):
         return 400, "요청을 처리하지 못했습니다. 옵션을 바꾸거나 새 대화를 시작해 주세요."
     return 502, "Claude API에 문제가 생겼습니다. 잠시 뒤 다시 보내 주세요."
@@ -165,7 +166,11 @@ def estimate_cost(requested: str, served: str, usage: Any) -> float | None:
     price = MODELS_BY_ID[requested]
     return (
         usage.input_tokens * price["input_price"] + usage.output_tokens * price["output_price"]
-    ) / 1_000_000
+    ) / 1_000_000 + count_searches(usage) * SEARCH_PRICE
+
+
+def count_searches(usage: Any) -> int:
+    return usage.server_tool_use.web_search_requests if usage.server_tool_use else 0
 
 
 class Meter:
@@ -183,6 +188,7 @@ class Meter:
             "input_tokens": None,
             "output_tokens": None,
             "thinking_tokens": None,
+            "searches": None,
             "stop_reason": None,
             "estimated_cost": None,
             "error": None,
@@ -205,6 +211,7 @@ class Meter:
             "input_tokens": usage.input_tokens,
             "output_tokens": usage.output_tokens,
             "thinking_tokens": details.thinking_tokens if details else None,
+            "searches": count_searches(usage),
             "stop_reason": message.stop_reason,
             "estimated_cost": estimate_cost(self.data["requested_model"], message.model, usage),
         }
@@ -223,13 +230,14 @@ class Meter:
         print(json.dumps({"event": "chat_request", **self.data}), flush=True)
 
 
-app = FastAPI(title="교환대", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="정부 정책 뽀개기", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.get("/api/models")
 async def list_models() -> dict[str, Any]:
     return {
         "models": MODELS,
+        "fields": FIELDS,
         "limits": {
             "min_output_tokens": MIN_OUTPUT_TOKENS,
             "max_output_tokens": MAX_OUTPUT_TOKENS,
@@ -257,8 +265,19 @@ async def chat(req: ChatRequest):
         status, detail = describe_error(error)
         return JSONResponse({"detail": detail, "metrics": meter.fail(error)}, status)
     else:
-        text = "".join(block.text for block in message.content if block.type == "text")
-        return {"text": text, "metrics": meter.finish(message, message._request_id)}
+        answer = Answer()
+        text = ""
+        for block in message.content:
+            if block.type == "text":
+                text += answer.add_text(block.text)
+            text += answer.add_block(block)
+        text += answer.finish()
+        return {
+            "text": text,
+            "sources": answer.sources,
+            "graph": answer.graph(),
+            "metrics": meter.finish(message, message._request_id),
+        }
     finally:
         meter.log()
 
@@ -266,19 +285,36 @@ async def chat(req: ChatRequest):
 async def stream_chat(
     client: anthropic.AsyncAnthropic, params: dict[str, Any], meter: Meter
 ) -> AsyncIterator[str]:
-    """한 줄에 JSON 하나씩: text가 이어지고 done 또는 error로 끝난다."""
+    """한 줄에 JSON 하나씩: search와 text가 이어지고 done 또는 error로 끝난다."""
 
     def line(event: dict[str, Any]) -> str:
         return json.dumps(event, ensure_ascii=False) + "\n"
 
+    answer = Answer()
     try:
         async with client, client.beta.messages.stream(**params) as stream:
-            async for text in stream.text_stream:
-                meter.first_text()
-                yield line({"type": "text", "text": text})
+            async for event in stream:
+                text = ""
+                if event.type == "text":
+                    text = answer.add_text(event.text)
+                elif event.type == "content_block_stop":
+                    block = event.content_block
+                    text = answer.add_block(block)
+                    if block.type == "server_tool_use" and isinstance(block.input, dict):
+                        yield line({"type": "search", "query": str(block.input.get("query", ""))})
+                if text:
+                    meter.first_text()
+                    yield line({"type": "text", "text": text})
             message = await stream.get_final_message()
             metrics = meter.finish(message, stream.request_id)
-        yield line({"type": "done", "metrics": metrics})
+        if rest := answer.finish():
+            yield line({"type": "text", "text": rest})
+        yield line({
+            "type": "done",
+            "sources": answer.sources,
+            "graph": answer.graph(),
+            "metrics": metrics,
+        })
     except anthropic.APIError as error:
         yield line({"type": "error", "message": describe_error(error)[1], "metrics": meter.fail(error)})
     finally:

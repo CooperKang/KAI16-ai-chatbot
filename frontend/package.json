@@ -1,5 +1,5 @@
 {
-  "name": "switchboard",
+  "name": "policy-chatbot",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,10 +13,12 @@
     "@fontsource/ibm-plex-sans-kr": "^6.0.1",
     "@lucasmarkes/hairline": "^0.5.1",
     "@stylexjs/stylex": "^0.19.2",
+    "d3-force": "^3.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/d3-force": "^3.0.10",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
