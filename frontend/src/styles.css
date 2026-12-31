@@ -424,10 +424,19 @@ ul {
   font-weight: 700;
 }
 
+/* 초점 테두리는 탭 안쪽에 그린다. 바깥에 두면 판의 검은 테두리와 붙어 보이지 않는다 */
 .model:has(:focus-visible) {
-  z-index: 1;
   outline: var(--bar) solid var(--ink);
-  outline-offset: 2px;
+  outline-offset: -6px;
+}
+
+.model:has(:checked:focus-visible) {
+  outline-color: var(--panel);
+}
+
+/* 라디오는 투명하므로 테두리는 탭이 대신 보여 준다 */
+.model input:focus-visible {
+  outline: none;
 }
 
 /* 전송 버튼도 판의 일부라 각지게 둔다 */
@@ -742,8 +751,8 @@ ul {
 .node[data-dim='true'] {
   --ink: var(--ink-off);
   --field: var(--ink-off);
-  --policy: oklch(96% 0.06 100);
-  --news: oklch(80% 0.07 264);
+  --policy: var(--policy-dim);
+  --news: var(--news-dim);
   color: var(--ink-muted);
 }
 
