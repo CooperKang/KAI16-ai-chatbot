@@ -3,6 +3,7 @@ import {IconButton} from '@astryxdesign/core/IconButton';
 
 import {Icon} from './Icon';
 import type {Session} from './types';
+import {pickedFields} from './Welcome';
 
 interface Props {
   sessions: Session[];
@@ -12,7 +13,11 @@ interface Props {
   onRemove: (session: Session) => void;
 }
 
-export const titleOf = (session: Session) => session.turns[0]?.question.slice(0, 60) ?? '새 대화';
+export function titleOf({turns}: Session) {
+  if (!turns[0]) return '새 대화';
+  const {question} = turns[0];
+  return pickedFields(question) ?? question.slice(0, 60);
+}
 
 export function Sessions({sessions, currentId, onSelect, onCreate, onRemove}: Props) {
   return (

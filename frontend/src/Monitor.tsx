@@ -12,7 +12,10 @@ interface Props {
 const NONE = '미제공';
 const count = (value: number | null) => value?.toLocaleString('ko-KR') ?? NONE;
 const ms = (value: number | null) => (value === null ? NONE : `${count(value)}ms`);
-const usd = (value: number | null) => (value === null ? NONE : `$${value.toFixed(6)}`);
+const usd = (value: number | null) => {
+  if (value === null) return NONE;
+  return value > 0 && value < 0.0001 ? '$0.0001 미만' : `$${value.toFixed(4)}`;
+};
 const time = (at: number) =>
   new Date(at).toLocaleString('ko-KR', {
     month: 'numeric',
