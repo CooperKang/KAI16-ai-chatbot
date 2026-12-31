@@ -1,5 +1,6 @@
 """정부 정책 뽀개기: 정책을 검색해 답하고 지식 그래프로 잇는 챗봇의 FastAPI 백엔드."""
 
+import importlib.util
 import json
 import os
 import time
@@ -99,13 +100,13 @@ class ChatRequest(BaseModel):
         return self
 
 
-def build_params(req: ChatRequest) -> dict[str, Any]:
-    """선택한 모델이 받는 옵션만 담는다."""
+def build_params(req: ChatRequest, system: str = "") -> dict[str, Any]:
+    """선택한 모델이 받는 옵션만 담는다. system은 프롬프트 실험실에서만 넘긴다."""
     model = MODELS_BY_ID[req.model]
     params: dict[str, Any] = {
         "model": req.model,
         "max_tokens": req.max_tokens,
-        "system": system_prompt(),
+        "system": system_prompt(system),
         "tools": [SEARCH_TOOL],
         "messages": [m.model_dump() for m in req.messages],
     }
@@ -248,13 +249,18 @@ async def list_models() -> dict[str, Any]:
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
+    return await respond(req, build_params(req))
+
+
+async def respond(req: ChatRequest, params: dict[str, Any], sent: dict[str, Any] | None = None):
+    """sent가 있으면 답변과 함께 돌려준다. 실험실에서 실제로 보낸 내용을 보여 줄 때 쓴다."""
     client = create_client()
-    params = build_params(req)
     meter = Meter(req)
+    extra = {"request": sent} if sent else {}
 
     if req.stream:
         return StreamingResponse(
-            stream_chat(client, params, meter),
+            stream_chat(client, params, meter, extra),
             media_type="application/x-ndjson",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
@@ -264,7 +270,7 @@ async def chat(req: ChatRequest):
             message = await client.beta.messages.create(**params)
     except anthropic.APIError as error:
         status, detail = describe_error(error)
-        return JSONResponse({"detail": detail, "metrics": meter.fail(error)}, status)
+        return JSONResponse({"detail": detail, "metrics": meter.fail(error), **extra}, status)
     else:
         answer = Answer()
         text = ""
@@ -278,13 +284,14 @@ async def chat(req: ChatRequest):
             "sources": answer.sources,
             "graph": answer.graph(),
             "metrics": meter.finish(message, message._request_id),
+            **extra,
         }
     finally:
         meter.log()
 
 
 async def stream_chat(
-    client: anthropic.AsyncAnthropic, params: dict[str, Any], meter: Meter
+    client: anthropic.AsyncAnthropic, params: dict[str, Any], meter: Meter, extra: dict[str, Any]
 ) -> AsyncIterator[str]:
     """한 줄에 JSON 하나씩: search와 text가 이어지고 done 또는 error로 끝난다."""
 
@@ -293,6 +300,8 @@ async def stream_chat(
 
     answer = Answer()
     try:
+        if extra:
+            yield line({"type": "request", **extra})
         async with client, client.beta.messages.stream(**params) as stream:
             async for event in stream:
                 text = ""
@@ -322,6 +331,12 @@ async def stream_chat(
         # 사용자가 중간에 멈춰도 남긴다. 이때 total_ms는 비어 있다.
         meter.log()
 
+
+# 프롬프트 실험실은 로컬에만 있다. 배포본에서는 .vercelignore가 lab.py를 뺀다.
+if importlib.util.find_spec("lab"):
+    from lab import router as lab_router
+
+    app.include_router(lab_router)
 
 # 빌드한 화면. API 경로를 먼저 확인하고, 없으면 여기서 찾는다.
 app.frontend("/", directory="dist")

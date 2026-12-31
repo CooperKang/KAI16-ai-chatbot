@@ -1,24 +1,28 @@
 import {useEffect, useRef, useState} from 'react';
 
 import {ChatError, sendChat} from './api';
+import type {Route} from './api';
 import {DEFAULT_SETTINGS, loadSessions, newSession, saveSessions} from './storage';
 import type {Model, Session, Settings, Turn} from './types';
 import type {useRequests} from './useRequests';
 
-export function useChat(settings: Settings, record: ReturnType<typeof useRequests>['add']) {
-  const [sessions, setSessions] = useState(loadSessions);
+type AddRecord = ReturnType<typeof useRequests>['add'];
+
+/** storageKey와 route는 프롬프트 실험실이 사용자 화면과 대화를 섞지 않으려고 넘긴다. */
+export function useChat(settings: Settings, record?: AddRecord, storageKey?: string, route?: (sessionId: string) => Route) {
+  const [sessions, setSessions] = useState(() => loadSessions(storageKey));
   const [currentId, setCurrentId] = useState(sessions[0].id);
   const running = useRef(new Map<string, AbortController>());
   const current = sessions.find(session => session.id === currentId) ?? sessions[0];
 
   useEffect(() => {
     // 글자가 들어올 때마다 쓰지 않도록 잠깐 모았다가 저장한다.
-    const timer = setTimeout(() => saveSessions(sessions), 300);
+    const timer = setTimeout(() => saveSessions(sessions, storageKey), 300);
     return () => clearTimeout(timer);
   }, [sessions]);
 
   useEffect(() => {
-    const flush = () => saveSessions(sessions);
+    const flush = () => saveSessions(sessions, storageKey);
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, [sessions]);
@@ -64,15 +68,16 @@ export function useChat(settings: Settings, record: ReturnType<typeof useRequest
         controller.signal,
         text => patchTurn(session.id, turn.id, t => ({answer: t.answer + text, searching: undefined})),
         searching => patchTurn(session.id, turn.id, () => ({searching})),
+        route?.(session.id),
       );
       patchTurn(session.id, turn.id, () => ({status: 'done', sources, graph, result: metrics}));
-      record({...base, status: 'done'}, metrics);
+      record?.({...base, status: 'done'}, metrics);
     } catch (error) {
       const message = error instanceof TypeError ? '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.' : (error as Error).message;
       patchTurn(session.id, turn.id, () =>
         controller.signal.aborted ? {status: 'stopped'} : {status: 'error', error: message},
       );
-      record(
+      record?.(
         {...base, status: controller.signal.aborted ? 'stopped' : 'error'},
         error instanceof ChatError ? error.metrics : undefined,
       );

@@ -1,3 +1,5 @@
+import {useId} from 'react';
+
 import type {Model} from './types';
 
 interface Props {
@@ -7,6 +9,7 @@ interface Props {
 }
 
 export function ModelSwitch({models, value, onChange}: Props) {
+  const group = useId();
   return (
     <fieldset className="models">
       <legend className="sr-only">답할 모델</legend>
@@ -14,7 +17,7 @@ export function ModelSwitch({models, value, onChange}: Props) {
         <label key={model.id} className="model" title={model.summary}>
           <input
             type="radio"
-            name="model"
+            name={group}
             value={model.id}
             checked={model.id === value}
             onChange={() => onChange(model.id)}

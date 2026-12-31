@@ -1,4 +1,4 @@
-import type {Limits, Metrics, Model, Reply, Settings, Turn} from './types';
+import type {Limits, Metrics, Model, Reply, SentRequest, Settings, Turn} from './types';
 
 /** 실패한 요청도 서버가 잰 값을 함께 전한다. */
 export class ChatError extends Error {
@@ -38,7 +38,7 @@ function toMessages(history: Turn[], question: string): ChatMessage[] {
 }
 
 /** 모델이 받지 않는 옵션은 요청에서 뺀다. */
-function toBody(model: Model, history: Turn[], question: string, settings: Settings) {
+export function toBody(model: Model, history: Turn[], question: string, settings: Settings) {
   return {
     model: model.id,
     messages: toMessages(history, question),
@@ -52,7 +52,7 @@ function toBody(model: Model, history: Turn[], question: string, settings: Setti
   };
 }
 
-async function readError(response: Response): Promise<ChatError> {
+export async function readError(response: Response): Promise<ChatError> {
   const body = await response.json().catch(() => null);
   return new ChatError(describe(response.status, body?.detail), body?.metrics);
 }
@@ -65,6 +65,13 @@ function describe(status: number, detail: unknown): string {
   return '서버가 응답하지 않습니다. 잠시 뒤 다시 보내 주세요.';
 }
 
+/** 어디로 보낼지. 프롬프트 실험실은 다른 주소와 시스템 지시를 쓴다. */
+export interface Route {
+  path: string;
+  extra?: Record<string, unknown>;
+  onRequest?: (sent: SentRequest) => void;
+}
+
 export async function sendChat(
   model: Model,
   history: Turn[],
@@ -73,17 +80,19 @@ export async function sendChat(
   signal: AbortSignal,
   onText: (text: string) => void,
   onSearch: (query: string) => void,
+  route: Route = {path: '/api/chat'},
 ): Promise<Reply> {
-  const response = await fetch('/api/chat', {
+  const response = await fetch(route.path, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(toBody(model, history, question, settings)),
+    body: JSON.stringify({...toBody(model, history, question, settings), ...route.extra}),
     signal,
   });
   if (!response.ok) throw await readError(response);
 
   if (!settings.stream) {
-    const {text, ...reply} = await response.json();
+    const {text, request, ...reply} = await response.json();
+    if (request) route.onRequest?.(request);
     onText(text);
     return reply;
   }
@@ -99,6 +108,7 @@ export async function sendChat(
     for (const line of lines) {
       const event = JSON.parse(line);
       if (event.type === 'text') onText(event.text);
+      else if (event.type === 'request') route.onRequest?.(event.request);
       else if (event.type === 'search') onSearch(event.query);
       else if (event.type === 'error') throw new ChatError(event.message, event.metrics);
       else if (event.type === 'done') return event;

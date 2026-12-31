@@ -70,6 +70,14 @@ export interface Turn {
   result?: Metrics;
 }
 
+/** Claude API로 보낸 값. 프롬프트 실험실에서만 받는다. */
+export interface SentRequest {
+  system: string;
+  messages: {role: string; content: string}[];
+  tools: unknown[];
+  options: Record<string, unknown>;
+}
+
 export interface Session {
   id: string;
   model: string;

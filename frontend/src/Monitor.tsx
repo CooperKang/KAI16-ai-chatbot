@@ -1,6 +1,7 @@
 import {Button} from '@astryxdesign/core/Button';
 import {useState} from 'react';
 
+import {count, ms, NONE, time, usd} from './format';
 import type {Model, RequestRecord} from './types';
 
 interface Props {
@@ -8,23 +9,6 @@ interface Props {
   models: Model[];
   onClear: () => void;
 }
-
-const NONE = '미제공';
-const count = (value: number | null) => value?.toLocaleString('ko-KR') ?? NONE;
-const ms = (value: number | null) => (value === null ? NONE : `${count(value)}ms`);
-const usd = (value: number | null) => {
-  if (value === null) return NONE;
-  return value > 0 && value < 0.0001 ? '$0.0001 미만' : `$${value.toFixed(4)}`;
-};
-const time = (at: number) =>
-  new Date(at).toLocaleString('ko-KR', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
 
 const STOP_REASONS: Record<string, string> = {
   end_turn: '답변 완료',

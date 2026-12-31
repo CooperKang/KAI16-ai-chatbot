@@ -8,5 +8,7 @@ node_modules/
 .git/
 frontend/
 tests/
+lab.py
+dist-lab/
 requirements-dev.txt
 START.txt
