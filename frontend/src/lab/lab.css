@@ -283,6 +283,7 @@
 }
 
 .compare-main {
+  scroll-padding-top: var(--space-10);
   gap: var(--space-6);
   padding-inline: var(--space-6);
 }
@@ -311,6 +312,11 @@
 
 .compare-questions li {
   position: relative;
+}
+
+/* 입력칸 테두리는 배경과 3:1 넘게 차이 나야 잘 보인다 */
+.compare :is(.astryx-text-area, .astryx-selector):not(:focus-within) {
+  border-color: var(--ink-off);
 }
 
 /* 질문이 길면 칸이 따라 늘어나 전체가 보인다 */
@@ -349,10 +355,15 @@
 .compare-run dd,
 .compare-values dd {
   margin: 0;
+}
+
+.compare-run dd,
+.compare-values [data-main] dd {
   font-weight: 700;
 }
 
-.compare-run dd span {
+.compare-run dd span,
+.compare-blanks {
   color: var(--ink-muted);
   font-size: var(--text-sm);
   font-weight: 400;
@@ -374,6 +385,37 @@
   color: var(--ink-muted);
 }
 
+/* grid의 칸은 자기 줄 안에서만 붙으므로, 이름 줄이 끝까지 따라오게 flex로 쌓는다 */
+.compare-results,
+.compare-answer {
+  display: flex;
+  flex-direction: column;
+}
+
+.compare-results {
+  gap: var(--space-6);
+}
+
+.compare-names {
+  position: sticky;
+  /* .compare-main의 위쪽 여백만큼 올려 그 틈으로 답변이 비치지 않게 한다 */
+  top: calc(-1 * var(--space-5));
+  z-index: 1;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+}
+
+.compare-names p {
+  font-weight: 700;
+}
+
+/* 나란히 놓을 때는 위에 붙은 이름 줄이 대신한다 */
+.compare-side {
+  display: none;
+  font-weight: 700;
+}
+
 .compare-about {
   display: flex;
   flex-wrap: wrap;
@@ -390,16 +432,15 @@
   border-top: 1px solid var(--rule);
 }
 
-.compare-item h3 {
+.compare-item > h3 {
   max-width: 60ch;
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: 400;
   white-space: pre-line;
 }
 
 .compare-answer {
   --text-body-size: var(--text-md);
-  align-content: start;
 }
 
 .compare-answer h4 {
@@ -432,11 +473,53 @@
     border-bottom: var(--bar) solid var(--ink);
   }
 
+  /* 페이지 전체가 스크롤되어야 이름이 화면 위에 붙는다 */
   .compare-main {
+    overflow: visible;
     padding-inline: var(--space-4);
+  }
+
+  .compare-run {
+    padding: var(--space-4) 0 0;
   }
 
   .compare-pair {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compare-names {
+    display: none;
+  }
+
+  .compare-side {
+    display: block;
+  }
+
+  .compare-answer > .compare-side {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: var(--space-2);
+    background: var(--panel);
+  }
+
+  /* 손가락으로 누를 수 있는 크기 */
+  .lab-head a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .compare button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .compare-questions li > button {
+    top: -12px;
+  }
+
+  .compare .lab-part summary {
+    padding-block: var(--space-2);
   }
 }

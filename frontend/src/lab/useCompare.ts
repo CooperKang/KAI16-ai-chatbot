@@ -25,7 +25,8 @@ export interface Run {
   at: number;
   model: string;
   prompts: Record<Side, {name: string; text: string}>;
-  items: ({id: string; question: string} & Record<Side, Result>)[];
+  /** number는 질문 목록에서의 번호. 이 값이 생기기 전에 저장한 결과에는 없다. */
+  items: ({id: string; number?: number; question: string} & Record<Side, Result>)[];
 }
 
 interface State {
@@ -142,8 +143,8 @@ export function useCompare(system: string, defaultModel: string) {
           model: model.id,
           prompts: {a: {name: names.a, text: a}, b: {name: names.b, text: b}},
           items: state.questions
-            .filter(q => q.text.trim())
-            .map(q => ({id: q.id, question: q.text.trim(), a: WAITING, b: WAITING})),
+            .map((q, index) => ({id: q.id, number: index + 1, question: q.text.trim(), a: WAITING, b: WAITING}))
+            .filter(item => item.question),
         },
         model,
       );

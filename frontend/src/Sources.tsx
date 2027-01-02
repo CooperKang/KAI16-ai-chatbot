@@ -1,6 +1,14 @@
 import type {Source} from './types';
 
-export function Sources({sources}: {sources?: Source[]}) {
+export const SOURCES_NOTE = 'AI가 검색해 정리한 내용입니다. 신청 전에 공식 누리집에서 조건을 확인하세요.';
+
+interface Props {
+  sources?: Source[];
+  /** 답변이 여럿이면 끄고 SOURCES_NOTE를 한 번만 보여 준다. */
+  hasNote?: boolean;
+}
+
+export function Sources({sources, hasNote = true}: Props) {
   if (!sources?.length) return null;
   return (
     <section className="sources" aria-label="출처">
@@ -15,7 +23,7 @@ export function Sources({sources}: {sources?: Source[]}) {
           </li>
         ))}
       </ol>
-      <p>AI가 검색해 정리한 내용입니다. 신청 전에 공식 누리집에서 조건을 확인하세요.</p>
+      {hasNote && <p>{SOURCES_NOTE}</p>}
     </section>
   );
 }
